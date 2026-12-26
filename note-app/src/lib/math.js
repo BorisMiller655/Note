@@ -40,6 +40,7 @@ function tokenize(src) {
       i = j
       continue
     }
+    if (ch === '!') { t.push({ k: '!' }); i++; continue } // постфиксный факториал
     if ('+-*/^%(),;'.includes(ch)) { t.push({ k: ch }); i++; continue }
     // синонимы
     if (ch === '·' || ch === '∗') { t.push({ k: '*' }); i++; continue }
@@ -50,18 +51,28 @@ function tokenize(src) {
   return t
 }
 
-export function compile(expr) {
-  const toks = tokenize(expr)
+export function compile(src) {
+  const toks = tokenize(src)
   let pos = 0
   const peek = () => toks[pos]
   const eat = (k) => { if (!peek() || peek().k !== k) throw new Error('Ожидался "' + k + '"'); pos++ }
+
+  // хвост степени: base ^ powerExpr (правоассоц)
+  function powerTail(base) {
+    if (peek() && peek().k === '^') {
+      pos++
+      const ex = powerExpr()
+      return (x) => Math.pow(base(x), ex(x))
+    }
+    return base
+  }
 
   // первичный токен (без унарных минусов — они обрабатываются в unary)
   function primary() {
     const tk = peek()
     if (!tk) throw new Error('Неожиданный конец выражения')
-    if (tk.k === 'num') { pos++; return () => tk.v }
-    if (tk.k === '(') { pos++; const inner = expr(); eat(')'); return inner }
+    if (tk.k === 'num') { pos++; return powerTail(() => tk.v) }
+    if (tk.k === '(') { pos++; const inner = expr(); eat(')'); return powerTail(inner) }
     if (tk.k === 'id') {
       pos++
       const name = tk.v
@@ -80,13 +91,14 @@ export function compile(expr) {
         }
         const fn = FUNCS[name]
         if (!fn) throw new Error('Неизвестная функция: ' + name)
-        return (x) => fn(...args.map(a => a(x)))
+        const call = (x) => fn(...args.map(a => a(x)))
+        return powerTail(call)
       }
-      // без скобок: константа, переменная x или функция от следующего множителя: sin x, ln 2
-      if (name in CONSTS) { const v = CONSTS[name]; return () => v }
-      if (name === 'x') return (x) => x
+      // без скобок: константа, переменная x или функция от следующего аргумента: sin x, ln 2
+      if (name in CONSTS) { const v = CONSTS[name]; return powerTail(() => v) }
+      if (name === 'x') return powerTail((x) => x)
       const fn = FUNCS[name]
-      if (fn) { const arg = power(); return (x) => fn(arg(x)) }
+      if (fn) { const arg = atom(); const call = (x) => fn(arg(x)); return powerTail(call) }
       throw new Error('Неизвестный идентификатор: ' + name)
     }
     throw new Error('Лишний токен: ' + tk.k)
@@ -99,15 +111,21 @@ export function compile(expr) {
     return primary()
   }
 
-  // power (правоассоц): atom ^ unary
-  function power() {
+  // power (правоассоц): unary ^ power  — унарный минус связывается сильнее ^.
+  // Отдельная функция, чтобы вызовы из primary (sin x^2) не зацикливались.
+  function powerExpr() {
     const base = atom()
     if (peek() && peek().k === '^') {
       pos++
-      const ex = power()
+      const ex = powerExpr()
       return (x) => Math.pow(base(x), ex(x))
     }
     return base
+  }
+
+  // степенной уровень внутри primary-аргументов: atom (степень уже обработана в primary)
+  function power() {
+    return atom()
   }
 
   // postfix factorial
