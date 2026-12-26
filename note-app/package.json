@@ -1,0 +1,21 @@
+{
+  "name": "note-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Note — приложение продвинутых заметок: текст с формулами, графики, графы зависимостей, напоминания, вложенные заметки",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "katex": "^0.16.11",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}
